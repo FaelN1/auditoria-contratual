@@ -1,0 +1,10 @@
+{
+  "preset": "ts-jest",
+  "testEnvironment": "node",
+  "rootDir": "..",
+  "testMatch": ["<rootDir>/test/**/*.e2e-spec.ts"],
+  "moduleNameMapper": { "^@dt/domain$": "<rootDir>/../../packages/domain/src" },
+  "setupFiles": ["<rootDir>/test/load-env.ts"],
+  "globalSetup": "<rootDir>/test/global-setup.ts",
+  "testTimeout": 30000
+}

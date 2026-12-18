@@ -1,0 +1,230 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Contract {
+  id              String   @id @default(uuid())
+  contractCode    String   @unique @map("contract_code")
+  category        String
+  region          String
+  startDate       String   @map("start_date")
+  originalEndDate String   @map("original_end_date")
+  initialCeiling  Decimal  @map("initial_ceiling") @db.Decimal(18, 2)
+  legalNotes      String?  @map("legal_notes")
+  ingestedAt      DateTime @default(now()) @map("ingested_at")
+
+  events       ContractEvent[]
+  prices       LpuPrice[]
+  measurements Measurement[]
+  movements    FinancialMovement[]
+  balance      ContractBalance?
+  exceptions   AuditException[]
+  documents    GedDocument[]
+  generations  AiGeneration[]
+
+  @@index([region])
+  @@map("contract")
+}
+
+model ContractEvent {
+  id            String    @id @default(uuid())
+  contractId    String    @map("contract_id")
+  type          String
+  effectiveDate String    @map("effective_date")
+  endDate       String?   @map("end_date")
+  amount        Decimal?  @db.Decimal(18, 2)
+  description   String?
+  source        String
+  status        String
+  literalClause String?   @map("literal_clause")
+  sourceKey     String?   @unique @map("source_key")
+  documentId    String?   @map("document_id")
+  extractionId  String?   @map("extraction_id")
+  decidedBy     String?   @map("decided_by")
+  decidedAt     DateTime? @map("decided_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  contract   Contract      @relation(fields: [contractId], references: [id])
+  document   GedDocument?  @relation(fields: [documentId], references: [id])
+  extraction AiExtraction? @relation(fields: [extractionId], references: [id])
+
+  @@index([contractId, status])
+  @@map("contract_event")
+}
+
+model LpuPrice {
+  id              String   @id @default(uuid())
+  sourceSeqId     Int      @unique @map("source_seq_id")
+  contractId      String   @map("contract_id")
+  item            String
+  unitPrice       Decimal  @map("unit_price") @db.Decimal(18, 4)
+  validFrom       String   @map("valid_from")
+  validTo         String?  @map("valid_to")
+  amendmentNumber Int?     @map("amendment_number")
+  contract        Contract @relation(fields: [contractId], references: [id])
+
+  @@map("lpu_price")
+}
+
+model Measurement {
+  id            String   @id @default(uuid())
+  bulletinId    String   @unique @map("bulletin_id")
+  contractId    String   @map("contract_id")
+  item          String
+  executionDate String   @map("execution_date")
+  approvalDate  String   @map("approval_date")
+  quantity      Decimal  @db.Decimal(18, 3)
+  slaPct        Decimal  @map("sla_pct") @db.Decimal(5, 2)
+  contract      Contract @relation(fields: [contractId], references: [id])
+
+  @@map("measurement")
+}
+
+model FinancialMovement {
+  id             String   @id @default(uuid())
+  idempotencyKey String   @unique @map("idempotency_key")
+  contractId     String   @map("contract_id")
+  miroDocNumber  String   @map("miro_doc_number")
+  bulletinRefId  String?  @map("bulletin_ref_id")
+  type           String
+  issueDate      String   @map("issue_date")
+  quantity       Decimal  @db.Decimal(18, 3)
+  unitPrice      Decimal  @map("unit_price") @db.Decimal(18, 4)
+  totalAmount    Decimal  @map("total_amount") @db.Decimal(18, 2)
+  signedAmount   Decimal  @map("signed_amount") @db.Decimal(18, 2)
+  ingestedAt     DateTime @default(now()) @map("ingested_at")
+  contract       Contract @relation(fields: [contractId], references: [id])
+
+  @@index([contractId])
+  @@map("financial_movement")
+}
+
+model ContractBalance {
+  id         String   @id @default(uuid())
+  contractId String   @unique @map("contract_id")
+  ceiling    Decimal  @db.Decimal(18, 2)
+  consumed   Decimal  @default(0) @db.Decimal(18, 2)
+  version    Int      @default(0)
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  contract   Contract @relation(fields: [contractId], references: [id])
+
+  @@map("contract_balance")
+}
+
+model AuditException {
+  id              String    @id @default(uuid())
+  contractId      String    @map("contract_id")
+  key             String
+  type            String
+  severity        String
+  status          String    @default("OPEN")
+  servicePeriod   String?   @map("service_period")
+  bulletinId      String?   @map("bulletin_id")
+  miroDocNumber   String?   @map("miro_doc_number")
+  impactAmount    Decimal   @map("impact_amount") @db.Decimal(18, 2)
+  contractVersion Int?      @map("contract_version")
+  eventIds        String[]  @map("event_ids")
+  calcMemory      Json      @map("calc_memory")
+  version         Int       @default(0)
+  decision        Json?
+  decidedBy       String?   @map("decided_by")
+  decidedAt       DateTime? @map("decided_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  contract        Contract  @relation(fields: [contractId], references: [id])
+
+  @@unique([contractId, key])
+  @@index([status])
+  @@map("audit_exception")
+}
+
+model GedDocument {
+  id           String          @id @default(uuid())
+  attachmentId String          @unique @map("attachment_id")
+  contractId   String          @map("contract_id")
+  documentType String          @map("document_type")
+  fileName     String          @map("file_name")
+  content      String
+  sha256       String
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  contract     Contract        @relation(fields: [contractId], references: [id])
+  extractions  AiExtraction[]
+  events       ContractEvent[]
+
+  @@map("ged_document")
+}
+
+model AiExtraction {
+  id               String          @id @default(uuid())
+  documentId       String          @map("document_id")
+  sha256           String
+  provider         String
+  model            String
+  promptVersion    String          @map("prompt_version")
+  status           String
+  output           Json?
+  inputTokens      Int             @default(0) @map("input_tokens")
+  outputTokens     Int             @default(0) @map("output_tokens")
+  estimatedCostUsd Decimal         @default(0) @map("estimated_cost_usd") @db.Decimal(12, 6)
+  error            String?
+  attempts         Int             @default(0)
+  reviewedBy       String?         @map("reviewed_by")
+  reviewedAt       DateTime?       @map("reviewed_at")
+  reviewComment    String?         @map("review_comment")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  document         GedDocument     @relation(fields: [documentId], references: [id])
+  events           ContractEvent[]
+
+  @@unique([documentId, sha256, promptVersion])
+  @@map("ai_extraction")
+}
+
+model AiGeneration {
+  id               String   @id @default(uuid())
+  type             String
+  reference        String
+  contractId       String   @map("contract_id")
+  contextHash      String   @map("context_hash")
+  promptVersion    String   @map("prompt_version")
+  provider         String
+  model            String
+  inputTokens      Int      @default(0) @map("input_tokens")
+  outputTokens     Int      @default(0) @map("output_tokens")
+  estimatedCostUsd Decimal  @default(0) @map("estimated_cost_usd") @db.Decimal(12, 6)
+  text             String?
+  userEmail        String   @map("user_email")
+  createdAt        DateTime @default(now()) @map("created_at")
+  contract         Contract @relation(fields: [contractId], references: [id])
+
+  @@index([type, reference, contextHash])
+  @@map("ai_generation")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  role         String
+  regions      String[]
+
+  @@map("app_user")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actor     String
+  action    String
+  entity    String
+  entityId  String   @map("entity_id")
+  payload   Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([entity, entityId])
+  @@map("audit_log")
+}

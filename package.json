@@ -1,0 +1,20 @@
+{
+  "name": "contract-audit",
+  "private": true,
+  "packageManager": "pnpm@11.28.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "dev": "pnpm --parallel --filter api --filter web dev",
+    "build": "pnpm --filter @dt/domain build && pnpm --filter api build && pnpm --filter web build",
+    "test": "pnpm --filter @dt/domain test && pnpm --filter api test",
+    "test:api": "pnpm --filter api test:e2e",
+    "test:ui": "pnpm --filter api build && pnpm --filter web build && pnpm --filter web test:e2e",
+    "test:all": "pnpm test && pnpm test:api && pnpm test:ui",
+    "postinstall": "pnpm --filter @dt/domain build",
+    "setup:local": "pnpm db:up && pnpm --filter @dt/domain build && pnpm --filter api run setup:local && pnpm --filter api build"
+  }
+}
